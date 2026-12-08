@@ -1100,26 +1100,26 @@
    {
     "tool": "claude",
     "model": "claude-haiku-5-5",
-    "tokens": 1195877,
-    "cost_usd": 0.0508788
+    "tokens": 2042774,
+    "cost_usd": 0.08985042
    },
    {
     "tool": "claude",
     "model": "claude-opus-5-5",
-    "tokens": 55649342,
-    "cost_usd": 36.734129
+    "tokens": 124511877,
+    "cost_usd": 65.7938686
    },
    {
     "tool": "claude",
     "model": "claude-sonnet-5-5",
-    "tokens": 300308690,
-    "cost_usd": 77.0516176
+    "tokens": 429659645,
+    "cost_usd": 104.114806
    },
    {
     "tool": "grok",
     "model": "grok-4.7-build",
-    "tokens": 120920536,
-    "cost_usd": 26.35950012
+    "tokens": 163809174,
+    "cost_usd": 35.34055612
    }
   ]
  }
