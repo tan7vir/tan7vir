@@ -3,7 +3,7 @@
   <img src="https://raw.githubusercontent.com/tan7vir/tan7vir/profile-assets/hero-light.svg" width="100%" alt="Tan Vir. AI engineer, product, full-stack. I build systems that read, reason, and hold up in production. The banner draws my last 12 months of GitHub contributions as a waveform, one bar per day.">
 </picture>
 
-I'm a software engineer at [Automata One](https://one.bd) in Dhaka. I build [ONE PBX](https://portal.one.bd), a phone system for contact centres that runs an AI audit on every call. I work on all of it: the LLM pipeline, the backend, the web app, and the desktop softphone.
+I'm a software engineer at [Automata One](https://one.bd) in Dhaka. I build [ONE PBX](https://pbx.one.bd/), a phone system for contact centres that runs an AI audit on every call. I work on all of it: the LLM pipeline, the backend, the web app, and the desktop softphone.
 
 I build with coding agents. Claude and Codex write alongside me. The architecture, the review, and the consequences stay mine. Between July 2025 and December 2026, 2,146 of my pull requests landed, 922 of them in ONE PBX.
 
