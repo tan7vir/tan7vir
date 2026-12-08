@@ -4,3 +4,5 @@ Profile.pdf
 .remember/
 
 dist/
+__pycache__/
+*.pyc
