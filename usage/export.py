@@ -39,13 +39,18 @@ REPO = "tan7vir/tan7vir"
 BRANCH = "usage-data"
 WORKFLOW = "profile.yml"
 CLEANUP_DAYS = 400  # keep the days that the transcripts still hold, not only the last 60
+# ~/.claude-proxy and the other Claude folders T3 uses set no cleanupPeriodDays, so Claude Code deletes their
+# transcripts after 30 days (the default). Freeze a day well before that: at 7 days, or at 20 when T3's caches lag.
+FREEZE_AFTER_DAYS_LOCAL = 7
+FORCE_FREEZE_DAYS_LOCAL = 20
 FILE_SLACK_MS = 36 * 3600 * 1000  # T3 reads transcripts modified up to 36 hours before the window
 SEARCH_LIMIT = 1000  # GitHub search returns at most 1000 results for one query
 RELEASE_HEADS = frozenset({"main", "master", "development", "develop", "dev"})
 RELEASE_TITLES = ("release", "promote", "merge")
 SEARCH = "author:tan7vir is:pr is:merged merged:%s..%s"
 QUERY = ("query($q:String!,$first:Int!,$endCursor:String){search(query:$q,type:ISSUE,first:$first,after:$endCursor)"
-         "{issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{mergedAt additions deletions title headRefName}}}}")
+         "{issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{mergedAt additions deletions title headRefName baseRefName"
+         " repository{defaultBranchRef{name}}}}}}")
 
 log = logging.getLogger("tan7vir-usage")
 
@@ -69,6 +74,16 @@ def is_release_pr(head: str, title: str) -> bool:
     head, title = head.strip().lower(), title.strip().lower()
     return (head in RELEASE_HEADS or head.startswith("release/") or ("sync" in head and "main" in head)
             or title.startswith(RELEASE_TITLES))
+
+
+def counts_pr(head: str, base: str, default: str, title: str) -> bool:
+    """True when the lines of this pull request count. A pull request into a feature branch is left out, because its
+    lines count again when that branch merges into the default or an integration branch. Release and sync pull
+    requests are left out too (`is_release_pr`)."""
+    base = base.strip().lower()
+    if base != default.strip().lower() and base not in RELEASE_HEADS:
+        return False
+    return not is_release_pr(head, title)
 
 
 # ---- lines added -----------------------------------------------------------------------------------------------------
@@ -130,7 +145,9 @@ def fetch_loc(graphql: Graphql, first: date, last: date) -> Dict[str, Dict[str, 
         raise LocError("read %d pull requests, GitHub counts %d" % (len(rows), expected))
     days = {}  # type: Dict[str, Dict[str, int]]
     for item in rows:
-        if not item.get("mergedAt") or is_release_pr(item.get("headRefName") or "", item.get("title") or ""):
+        default = ((item.get("repository") or {}).get("defaultBranchRef") or {}).get("name") or ""
+        if not item.get("mergedAt") or not counts_pr(item.get("headRefName") or "", item.get("baseRefName") or "",
+                                                     default, item.get("title") or ""):
             continue
         day = datetime.fromisoformat(item["mergedAt"].replace("Z", "+00:00")).astimezone(TIMEZONE).date()
         if not first <= day <= last:
@@ -280,6 +297,8 @@ def main(argv: Optional[List[str]] = None, now: Optional[datetime] = None) -> in
     try:
         machine = check_machine(args.machine)
         summary_module.CLEANUP_DAYS = CLEANUP_DAYS  # tan7vir: keep the older days that the transcripts still hold
+        summary_module.FREEZE_AFTER_DAYS = FREEZE_AFTER_DAYS_LOCAL  # tan7vir: freeze before the 30-day cleanup
+        summary_module.FORCE_FREEZE_DAYS = FORCE_FREEZE_DAYS_LOCAL
         now = now or datetime.now(TIMEZONE)
         today = now.astimezone(TIMEZONE).date()
         history_path = args.history or default_history()

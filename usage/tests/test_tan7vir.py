@@ -149,9 +149,38 @@ class ReleaseRuleTests(unittest.TestCase):
             self.assertFalse(export.is_release_pr(head, title), (head, title))
 
 
-def pr(day, hour, added, deleted, head="feat/a", title="Add"):
+class StackedRuleTests(unittest.TestCase):
+    def test_a_pull_request_into_a_feature_branch_is_left_out(self):
+        # A builder PR into feat/clinic is counted again when feat/clinic merges into development.
+        self.assertFalse(export.counts_pr("feat/a", "feat/clinic", "main", "Add a thing"))
+
+    def test_a_pull_request_into_the_default_or_integration_branch_stays(self):
+        for base in ("main", "development", "develop", "dev"):
+            self.assertTrue(export.counts_pr("feat/a", base, "main", "Add a thing"), base)
+        self.assertTrue(export.counts_pr("feat/a", "trunk", "trunk", "Add a thing"))
+
+    def test_a_release_pull_request_into_the_default_branch_is_left_out(self):
+        self.assertFalse(export.counts_pr("development", "main", "main", "Release: development into main"))
+
+    def test_fetch_loc_skips_stacked_pull_requests(self):
+        prs = [pr(date(2026, 12, 1), 3, 10, 1), pr(date(2026, 12, 1), 4, 500, 0, base="feat/clinic")]
+        graphql = lambda search, first, cursor: {"issueCount": 2, "hasNext": False, "cursor": None, "nodes": prs}
+        days = export.fetch_loc(graphql, date(2026, 12, 1), date(2026, 12, 1))
+        self.assertEqual(days, {"2026-12-01": {"prs": 1, "added": 10, "deleted": 1}})
+
+
+class FreezeWindowTests(unittest.TestCase):
+    def test_days_freeze_before_the_30_day_transcript_cleanup(self):
+        # ~/.claude-proxy has no cleanupPeriodDays, so Claude Code deletes its transcripts after 30 days.
+        self.assertLess(export.FREEZE_AFTER_DAYS_LOCAL, 30)
+        self.assertLess(export.FORCE_FREEZE_DAYS_LOCAL, 30)
+        self.assertLess(export.FREEZE_AFTER_DAYS_LOCAL, export.FORCE_FREEZE_DAYS_LOCAL)
+
+
+def pr(day, hour, added, deleted, head="feat/a", title="Add", base="main"):
     when = datetime(day.year, day.month, day.day, hour, tzinfo=timezone.utc)
-    return {"mergedAt": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "additions": added, "deletions": deleted, "headRefName": head, "title": title}
+    return {"mergedAt": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "additions": added, "deletions": deleted, "headRefName": head, "title": title,
+            "baseRefName": base, "repository": {"defaultBranchRef": {"name": "main"}}}
 
 
 class FakeGitHub:

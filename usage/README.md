@@ -25,7 +25,7 @@ Both schedules run at 05:30 Asia/Dhaka. The Windows task also runs at log-on.
 
 The count uses `author:tan7vir is:pr is:merged`. GitHub search returns 1000 results at most for one query. The script splits the window into date ranges that each hold fewer than 1000 results. It refuses to write the file when the rows it read do not equal the counts that GitHub reports.
 
-The count leaves out release and sync pull requests. Their lines are already in the pull requests that they carry. The rule is the function `is_release_pr` in `export.py`. It matches:
+The count leaves out release and sync pull requests, and pull requests into a feature branch (`counts_pr`). Their lines are already in the pull requests that they carry. The rule is the function `is_release_pr` in `export.py`. It matches:
 
 - a head branch `main`, `master`, `development`, `develop`, `dev` or `release/*`
 - a head branch with `sync` and `main` in its name

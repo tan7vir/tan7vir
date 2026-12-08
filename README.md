@@ -25,7 +25,7 @@ I build with coding agents. Claude and Codex write alongside me. The architectur
   <img src="https://raw.githubusercontent.com/tan7vir/tan7vir/profile-assets/ai-usage-light.svg" width="100%" alt="AI usage on my Mac and PC: tokens, API-equivalent cost, lines added, tokens per week, tools and top models.">
 </picture>
 
-<sub>Counted each day from Claude Code, Codex and Grok on my Mac and my Windows PC. Costs are API-equivalent list prices, not what I paid. "Lines added" counts my merged pull requests in the same days, without release and branch-sync pull requests. Built on <a href="https://github.com/iamshadmantaqi/ai-usage-card">ai-usage-card</a> by Shadman Taqi.</sub>
+<sub>Counted each day from Claude Code, Codex and Grok on my Mac and my Windows PC. Costs are API-equivalent list prices, not what I paid. "Lines added" counts my merged pull requests in the same days, without release, branch-sync and stacked pull requests. Built on <a href="https://github.com/iamshadmantaqi/ai-usage-card">ai-usage-card</a> by Shadman Taqi.</sub>
 
 ### Inside ONE PBX
 
