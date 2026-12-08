@@ -6,7 +6,7 @@ on:
     - cron: '17 0 * * *'
   workflow_dispatch:
   push:
-    branches: ['**']
+    branches: ['**', '!usage-data']
 
 permissions:
   contents: write
@@ -25,6 +25,25 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node hero/render.mjs --out dist
+
+      - name: Draw the AI usage cards
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          status=0
+          git ls-remote --exit-code --heads "${url}" usage-data >/dev/null || status=$?
+          if [ "${status}" -eq 2 ]; then
+            echo "No usage-data branch yet: the banner is published without the AI usage cards."
+          elif [ "${status}" -ne 0 ]; then
+            echo "Cannot read the usage-data branch (git exit ${status})." >&2
+            exit 1
+          else
+            git fetch --quiet --depth=1 "${url}" usage-data:refs/remotes/origin/usage-data
+            git worktree add --quiet --detach "${RUNNER_TEMP}/usage-data" origin/usage-data
+            python3 usage/render.py --data "${RUNNER_TEMP}/usage-data" --out dist
+          fi
 
       - name: Publish to profile-assets
         if: github.ref == 'refs/heads/main'
