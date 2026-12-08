@@ -19,11 +19,13 @@ from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ai_usage_card import history  # noqa: E402
+from ai_usage_card import history, summarise as summary_module  # noqa: E402
 from ai_usage_card.history import Ledger, LedgerError, Row  # noqa: E402
 from ai_usage_card.privacy import check_privacy  # noqa: E402
 from ai_usage_card.render import DARK, LIGHT, fmt_cost, fmt_tokens, period_label, render, render_phone  # noqa: E402
 from ai_usage_card.summarise import TIMEZONE, Summary, summarise  # noqa: E402
+
+WINDOW_DAYS = 1100  # tan7vir: about 3 years: the card shows every day that the machine files hold
 
 log = logging.getLogger("tan7vir-usage")
 
@@ -84,7 +86,11 @@ def with_lines(summary: Summary, lines: Optional[int]) -> Summary:
 def build_cards(data: Path, today: date) -> Dict[str, str]:
     machines = load_machines(data)
     ledger = merge(machines)
-    summary = summarise([], {}, today, None, ledger, final=True)
+    old_window, summary_module.WINDOW_DAYS = summary_module.WINDOW_DAYS, WINDOW_DAYS  # tan7vir: all time, not 6 months
+    try:
+        summary = summarise([], {}, today, None, ledger, final=True)
+    finally:
+        summary_module.WINDOW_DAYS = old_window
     loc = load_loc(data / "loc.json")
     if loc is not None:
         summary = with_lines(summary, lines_in_window(loc, summary.first_day, summary.last_day))

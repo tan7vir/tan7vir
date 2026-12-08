@@ -13,8 +13,10 @@ import argparse
 import base64
 import json
 import logging
+import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,22 +24,28 @@ import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ai_usage_card import history, summarise as summary_module  # noqa: E402
 from ai_usage_card.claude import load_claude_records  # noqa: E402
-from ai_usage_card.history import Ledger, Row  # noqa: E402
-from ai_usage_card.load import UsageRecord, load_t3  # noqa: E402
-from ai_usage_card.pricing import load_rates  # noqa: E402
+from ai_usage_card.history import MAX_NUMBER, Ledger, Row  # noqa: E402
+from ai_usage_card.load import Tokens, UsageRecord, load_t3  # noqa: E402
+from ai_usage_card.pricing import ModelRates, load_rates, price  # noqa: E402
+from ai_usage_card.privacy import safe_label  # noqa: E402
 from ai_usage_card.render import fmt_cost, fmt_tokens  # noqa: E402
-from ai_usage_card.summarise import (FREEZE_AFTER_DAYS, TIMEZONE, freeze, history_start, last_frozen_day, live_days,  # noqa: E402
+from ai_usage_card.summarise import (EXCLUDED_MODELS, FREEZE_AFTER_DAYS, TIMEZONE, freeze, history_start, last_frozen_day, live_days,  # noqa: E402
                                      local_day, window_first, window_start_ms)
 
 REPO = "tan7vir/tan7vir"
 BRANCH = "usage-data"
 WORKFLOW = "profile.yml"
+LOC_SINCE = date(2025, 1, 1)  # tan7vir: the lines added start here, not at the card window (the work with AI began in 2025)
+WINDOW_DAYS = 1100  # tan7vir: about 3 years: the card shows all the days that the machines hold
+STATS_FILE = "stats-cache.json"  # Claude Code writes it beside `projects/`
+STATS_VERSION = 5
+STATS_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
 CLEANUP_DAYS = 400  # keep the days that the transcripts still hold, not only the last 60
 # ~/.claude-proxy and the other Claude folders T3 uses set no cleanupPeriodDays, so Claude Code deletes their
 # transcripts after 30 days (the default). Freeze a day well before that: at 7 days, or at 20 when T3's caches lag.
@@ -175,7 +183,139 @@ def machine_ledger(saved: Ledger, live: Dict[date, List[Row]], today: date) -> L
     return Ledger(days, saved.start if saved.start is not None else (min(days) if days else today))
 
 
-def gather(userdata: Path, now: datetime) -> Tuple[List[UsageRecord], Optional[int]]:
+# ---- the backfill from Claude Code's stats file ----------------------------------------------------------------------
+
+class StatsFill(NamedTuple):
+    ledger: Ledger
+    replaced: int  # the number of days that the stats file filled
+    before: int  # tokens of all tools in the ledger before, and after, the fill
+    after: int
+
+
+class StatsError(Exception):
+    """A stats file is not in the layout this code reads. The message holds no path, no id and no model name."""
+
+
+def _count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_NUMBER
+
+
+def _stats_date(value: Any, what: str) -> date:
+    try:
+        day = date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise StatsError("%s is not a date" % what)
+    if day.isoformat() != value:
+        raise StatsError("%s is not a YYYY-MM-DD date" % what)
+    return day
+
+
+def _stats_model(name: Any) -> str:
+    if not (isinstance(name, str) and safe_label(name)):
+        raise StatsError("a model name is not a plain name")
+    return name
+
+
+def parse_stats(document: Any, rates: Dict[str, ModelRates]) -> Tuple[date, Dict[date, Dict[str, Tuple[int, float]]]]:
+    """The last day the file covers, and for each day and model the tokens and the cost. The cost is the tokens of the
+    day times the blended rate of the model: its `modelUsage` priced with the tool's own function, divided by its tokens.
+    Reads only `version`, `lastComputedDate`, `dailyModelTokens` and `modelUsage`."""
+    if not isinstance(document, dict):
+        raise StatsError("the file is not an object")
+    version = document.get("version")
+    if not (isinstance(version, int) and not isinstance(version, bool) and version == STATS_VERSION):
+        raise StatsError("the version is not %d" % STATS_VERSION)
+    last = _stats_date(document.get("lastComputedDate"), "lastComputedDate")
+    usage, daily = document.get("modelUsage"), document.get("dailyModelTokens")
+    if not isinstance(usage, dict) or not isinstance(daily, list):
+        raise StatsError("modelUsage or dailyModelTokens has the wrong type")
+    blend = {}  # type: Dict[str, float]
+    for name, item in usage.items():
+        if name in EXCLUDED_MODELS:
+            continue
+        _stats_model(name)
+        if not (isinstance(item, dict) and all(_count(item.get(field)) for field in STATS_FIELDS)):
+            raise StatsError("a modelUsage entry has a field that is not a count")
+        tokens = Tokens(item["inputTokens"], item["cacheReadInputTokens"], item["cacheCreationInputTokens"],
+                        item["outputTokens"], 0)
+        cost = price(rates, UsageRecord("claude", 0, name, None, "", tokens, None, "standard", None))
+        blend[name] = cost / tokens.total if tokens.total > 0 and math.isfinite(cost) and cost > 0 else 0.0
+    days = {}  # type: Dict[date, Dict[str, Tuple[int, float]]]
+    for item in daily:
+        if not (isinstance(item, dict) and isinstance(item.get("tokensByModel"), dict)):
+            raise StatsError("a dailyModelTokens entry is not {date, tokensByModel}")
+        day = _stats_date(item.get("date"), "a day")
+        if day in days:
+            raise StatsError("a day is listed twice")
+        cells = {}  # type: Dict[str, Tuple[int, float]]
+        for name, tokens in item["tokensByModel"].items():
+            if name in EXCLUDED_MODELS:
+                continue
+            _stats_model(name)
+            if not _count(tokens):
+                raise StatsError("a token count is not a whole number of at least 0")
+            if tokens:
+                cells[name] = (tokens, tokens * blend.get(name, 0.0))
+        days[day] = cells
+    return last, days
+
+
+def backfill_from_stats(ledger: Ledger, documents: List[Any], rates: Dict[str, ModelRates], newest: date,
+                        warn: bool = True) -> StatsFill:
+    """Fill old days from Claude Code's stats files. For each day on or before `newest` and on or before the file's
+    `lastComputedDate`: when the stats total is larger than the `claude` total of the ledger, the `claude` rows of that
+    day become the stats rows (one for each model). The rows of other tools stay. Files that hold the same day are added
+    up. A file in another layout is skipped with one warning. The start of the ledger moves back to the first day filled."""
+    table = {}  # type: Dict[date, Dict[str, List[float]]]
+    for number, document in enumerate(documents, 1):
+        try:
+            last, days = parse_stats(document, rates)
+        except StatsError as error:
+            if warn:
+                log.warning("stats file %d skipped: %s", number, error)
+            continue
+        for day, cells in days.items():
+            if day > last or day > newest:
+                continue
+            merged = table.setdefault(day, {})
+            for model, (tokens, cost) in cells.items():
+                cell = merged.setdefault(model, [0, 0.0])
+                cell[0] += tokens
+                cell[1] += cost
+    days = dict(ledger.days)
+    filled = []  # type: List[date]
+    for day, cells in sorted(table.items()):
+        current = days.get(day, [])
+        if sum(c[0] for c in cells.values()) <= sum(r.tokens for r in current if r.tool == "claude"):
+            continue
+        days[day] = [r for r in current if r.tool != "claude"] + [
+            Row("claude", model, int(c[0]), c[1] if math.isfinite(c[1]) else 0.0) for model, c in sorted(cells.items())]
+        filled.append(day)
+    if not filled:
+        n = sum(r.tokens for rows in ledger.days.values() for r in rows)
+        return StatsFill(ledger, 0, n, n)
+    start = min(filled[0], ledger.start) if ledger.start is not None else min(days)
+    count = lambda table_: sum(r.tokens for rows in table_.values() for r in rows)
+    return StatsFill(Ledger(days, start), len(filled), count(ledger.days), count(days))
+
+
+def stats_documents(roots: List[Path]) -> List[Any]:
+    """The stats file beside each Claude `projects` folder, each real file once. An unreadable file gives one warning."""
+    documents, seen = [], set()
+    for root in roots:
+        path = Path(root).parent / STATS_FILE
+        real = os.path.realpath(str(path))
+        if real in seen or not path.is_file():
+            continue
+        seen.add(real)
+        try:
+            documents.append(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as error:  # UnicodeDecodeError is a ValueError
+            log.warning("a stats file was skipped: it cannot be read (%s)", type(error).__name__)
+    return documents
+
+
+def gather(userdata: Path, now: datetime) -> Tuple[List[UsageRecord], Optional[int], List[Path]]:
     """The records of the window and the time T3 Code's caches are complete up to. Claude Code comes from the transcripts
     (every Claude folder that exists, and those T3 lists), T3's own Claude records are dropped."""
     now_ms = int(now.timestamp() * 1000)
@@ -191,7 +331,7 @@ def gather(userdata: Path, now: datetime) -> Tuple[List[UsageRecord], Optional[i
     claude = [r for r in load_claude_records(roots, floor_ms) if in_range(r)] if roots else []
     if not claude and any(r.provider == "claude" for r in t3):
         raise RuntimeError("T3 Code has Claude Code usage in the window but the transcripts gave none")
-    return [r for r in t3 if r.provider != "claude"] + claude, t3_newest
+    return [r for r in t3 if r.provider != "claude"] + claude, t3_newest, roots
 
 
 # ---- GitHub ----------------------------------------------------------------------------------------------------------
@@ -296,6 +436,7 @@ def main(argv: Optional[List[str]] = None, now: Optional[datetime] = None) -> in
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stderr)
     try:
         machine = check_machine(args.machine)
+        summary_module.WINDOW_DAYS = WINDOW_DAYS  # tan7vir: the window is all time, not 6 months
         summary_module.CLEANUP_DAYS = CLEANUP_DAYS  # tan7vir: keep the older days that the transcripts still hold
         summary_module.FREEZE_AFTER_DAYS = FREEZE_AFTER_DAYS_LOCAL  # tan7vir: freeze before the 30-day cleanup
         summary_module.FORCE_FREEZE_DAYS = FORCE_FREEZE_DAYS_LOCAL
@@ -303,17 +444,26 @@ def main(argv: Optional[List[str]] = None, now: Optional[datetime] = None) -> in
         today = now.astimezone(TIMEZONE).date()
         history_path = args.history or default_history()
         saved = history.load(history_path)  # a bad file stops the run here, before anything can write over it
-        records, t3_newest = gather(args.userdata, now)
+        records, t3_newest, roots = gather(args.userdata, now)
         if not records:
             raise RuntimeError("no usage records found")
         rates = load_rates(args.userdata)
         through = local_day(t3_newest) - timedelta(days=1) if t3_newest is not None else None
         frozen = freeze(records, rates, today, saved, through)
-        if frozen != saved and not (args.out and not args.history):
-            history.save(history_path, frozen)
-            log.info("saved %d new days to %s", len(frozen.days) - len(saved.days), history_path)
+        documents = stats_documents(roots)  # tan7vir: Claude Code's own daily totals fill the days that the transcripts lost
+        # A frozen day is replaced only by the stats rule, and only on a day old enough to be frozen.
+        stored = backfill_from_stats(frozen, documents, rates, today - timedelta(days=FREEZE_AFTER_DAYS_LOCAL)).ledger
+        if stored != saved and not (args.out and not args.history):
+            if stored != frozen and history_path.is_file():
+                backup = history_path.with_name("%s.%s.bak" % (history_path.name, now.strftime("%Y%m%d-%H%M%S")))
+                shutil.copyfile(str(history_path), str(backup))
+            history.save(history_path, stored)
+            log.info("saved %d new days to %s", len(stored.days) - len(saved.days), history_path)
         start = history_start(records, frozen, today)
         window = machine_ledger(replace(frozen, start=start), live_days(records, rates), today)
+        fill = backfill_from_stats(window, documents, rates, today, warn=False)
+        window = fill.ledger
+        log.info("stats backfill: %d days replaced, %d tokens before, %d after", fill.replaced, fill.before, fill.after)
         files = {"machines/%s.json" % machine: _file_bytes(window)}
         tokens = sum(r.tokens for rows in window.days.values() for r in rows)
         cost = sum(r.cost_usd for rows in window.days.values() for r in rows)
@@ -322,7 +472,7 @@ def main(argv: Optional[List[str]] = None, now: Optional[datetime] = None) -> in
         failed = False
         if args.loc:
             try:
-                days = fetch_loc(gh_graphql, window_first(today), today)
+                days = fetch_loc(gh_graphql, LOC_SINCE, today)  # tan7vir: from 2025, not from the window
                 files["loc.json"] = loc_text(days).encode("utf-8")
                 log.info("lines added: %d in %d merged pull requests", sum(d["added"] for d in days.values()),
                          sum(d["prs"] for d in days.values()))

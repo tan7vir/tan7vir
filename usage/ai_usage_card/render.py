@@ -7,9 +7,9 @@ teal and green accents). The caller runs `privacy.check_privacy` on the output.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
-from typing import List
+from typing import List, Tuple
 from xml.sax.saxutils import escape
 
 from .summarise import Summary, WeekTotal
@@ -94,13 +94,37 @@ def _week_title(week: WeekTotal) -> str:
     return "%s%s: %s, %s" % (span, " (so far)" if week.current else "", fmt_tokens(week.tokens), fmt_cost(week.cost_usd))
 
 
+MIN_BAR = 2.0  # tan7vir: the thinnest bar that stays readable, in px
+NARROWEST_CHART = 360  # tan7vir: the width of the chart in the phone layout; both layouts use the same bars
+BAR_SHARE = 0.76
+
+
+def _bars(summary: Summary) -> Tuple[str, List[WeekTotal]]:
+    """tan7vir: the unit of the chart and its bars. One bar per week, unless that makes a bar of the phone layout thinner
+    than `MIN_BAR`: then one bar per calendar month, clipped to the days of the card (the same type as a week)."""
+    weeks = summary.weekly
+    if NARROWEST_CHART / max(len(weeks), 1) * BAR_SHARE >= MIN_BAR:
+        return "WEEK", weeks
+    months = []  # type: List[WeekTotal]
+    for total in summary.daily:
+        last = months[-1] if months else None
+        if last is not None and (last.first.year, last.first.month) == (total.day.year, total.day.month):
+            months[-1] = WeekTotal(last.first, total.day, last.tokens + total.tokens, last.cost_usd + total.cost_usd, False)
+        else:
+            months.append(WeekTotal(total.day, total.day, total.tokens, total.cost_usd, False))
+    if months:
+        months[-1] = replace(months[-1], current=months[-1].last == summary.last_day)
+    return "MONTH", months
+
+
 def _chart(summary: Summary, theme: Theme, x0: float, baseline: float, width: float, height: float) -> List[str]:
-    """One bar per week, Monday to Sunday. The current week is drawn faded: it is not finished, so a low bar there is not a drop."""
+    """One bar per week, Monday to Sunday (per month on a long history, see `_bars`). The current bar is drawn faded: it is not finished, so a low bar there is not a drop."""
     parts = []
-    peak = max([w.tokens for w in summary.weekly] + [0])
-    slot = width / max(len(summary.weekly), 1)
-    bar = slot * 0.76
-    for i, week in enumerate(summary.weekly):
+    weekly = _bars(summary)[1]
+    peak = max([w.tokens for w in weekly] + [0])
+    slot = width / max(len(weekly), 1)
+    bar = slot * BAR_SHARE
+    for i, week in enumerate(weekly):
         x = round(x0 + i * slot + (slot - bar) / 2, 2)
         if week.tokens > 0:
             h = max(2.0, round(week.tokens / peak * height, 2))
@@ -184,8 +208,9 @@ def render(summary: Summary, theme: Theme) -> str:
     add('<line x1="28" y1="128" x2="812" y2="128" stroke="%s" stroke-width="1"/>' % t.border)
 
     # Left column: daily tokens, then the split by tool.
-    peak = max([w.tokens for w in summary.weekly] + [0])
-    add(_heading(28, 156, "TOKENS PER WEEK", t))
+    unit, bars = _bars(summary)  # tan7vir: weeks, or months on a long history
+    peak = max([w.tokens for w in bars] + [0])
+    add(_heading(28, 156, "TOKENS PER " + unit, t))
     add(_text(400, 156, "peak " + fmt_tokens(peak), 13, t.muted, anchor="end"))
     out.extend(_chart(summary, t, 28, 236, 372, 64))
     add(_text(28, 258, fmt_day(summary.first_day), 13, t.muted))
@@ -230,8 +255,9 @@ def render_phone(summary: Summary, theme: Theme) -> str:
         add(_text(276, 134, "lines added", 15, t.muted))
     add('<line x1="%d" y1="150" x2="%d" y2="150" stroke="%s" stroke-width="1"/>' % (left, right, t.border))
 
-    peak = max([w.tokens for w in summary.weekly] + [0])
-    add(_heading(left, 178, "TOKENS PER WEEK", t, 15))
+    unit, bars = _bars(summary)  # tan7vir: weeks, or months on a long history
+    peak = max([w.tokens for w in bars] + [0])
+    add(_heading(left, 178, "TOKENS PER " + unit, t, 15))
     add(_text(right, 178, "peak " + fmt_tokens(peak), 15, t.muted, anchor="end"))
     out.extend(_chart(summary, t, left, 260, right - left, 66))
     add(_text(left, 284, fmt_day(summary.first_day), 15, t.muted))
