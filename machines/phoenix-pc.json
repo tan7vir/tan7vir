@@ -1138,8 +1138,28 @@
    {
     "tool": "grok",
     "model": "grok-4.7-build",
-    "tokens": 97218361,
-    "cost_usd": 20.51905848
+    "tokens": 122448976,
+    "cost_usd": 25.89962308
+   },
+   {
+    "tool": "grok",
+    "model": "grok-4.7-build-fast",
+    "tokens": 246145,
+    "cost_usd": 0.16010328
+   }
+  ],
+  "2026-12-10": [
+   {
+    "tool": "grok",
+    "model": "grok-4.7-build",
+    "tokens": 63336,
+    "cost_usd": 0.06510728
+   },
+   {
+    "tool": "grok",
+    "model": "grok-4.7-build-fast",
+    "tokens": 3313258,
+    "cost_usd": 1.82747552
    }
   ]
  }
