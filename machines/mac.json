@@ -2162,20 +2162,40 @@
    {
     "tool": "claude",
     "model": "claude-haiku-5-5",
-    "tokens": 2669997,
-    "cost_usd": 0.06470143
+    "tokens": 5001979,
+    "cost_usd": 0.26245038
    },
    {
     "tool": "claude",
     "model": "claude-opus-5-5",
-    "tokens": 145483344,
-    "cost_usd": 68.732193
+    "tokens": 529419357,
+    "cost_usd": 287.121963
    },
    {
     "tool": "claude",
     "model": "claude-sonnet-5-5",
-    "tokens": 111556300,
-    "cost_usd": 33.9547032
+    "tokens": 832525473,
+    "cost_usd": 210.5823629
+   }
+  ],
+  "2026-12-11": [
+   {
+    "tool": "claude",
+    "model": "claude-haiku-5-5",
+    "tokens": 963224,
+    "cost_usd": 0.03619179
+   },
+   {
+    "tool": "claude",
+    "model": "claude-opus-5-5",
+    "tokens": 190701395,
+    "cost_usd": 101.863037
+   },
+   {
+    "tool": "claude",
+    "model": "claude-sonnet-5-5",
+    "tokens": 245741572,
+    "cost_usd": 71.1992401
    }
   ]
  }
