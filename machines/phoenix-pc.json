@@ -1196,8 +1196,8 @@
    {
     "tool": "grok",
     "model": "grok-4.6-build",
-    "tokens": 1166288,
-    "cost_usd": 0.328644
+    "tokens": 1640582,
+    "cost_usd": 0.47861256
    },
    {
     "tool": "grok",
@@ -1210,6 +1210,22 @@
     "model": "grok-4.7-build-fast",
     "tokens": 1126188,
     "cost_usd": 0.6525144
+   }
+  ],
+  "2026-12-12": [
+   {
+    "tool": "grok",
+    "model": "grok-4.7-build",
+    "tokens": 420163,
+    "cost_usd": 0.11167436
+   }
+  ],
+  "2026-12-13": [
+   {
+    "tool": "claude",
+    "model": "claude-opus-5-5",
+    "tokens": 53416,
+    "cost_usd": 0.377913
    }
   ]
  }
