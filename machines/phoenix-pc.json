@@ -1224,8 +1224,28 @@
    {
     "tool": "claude",
     "model": "claude-opus-5-5",
-    "tokens": 53416,
-    "cost_usd": 0.377913
+    "tokens": 4771981,
+    "cost_usd": 15.5255092
+   },
+   {
+    "tool": "claude",
+    "model": "claude-sonnet-5-5",
+    "tokens": 709808,
+    "cost_usd": 1.1881454
+   }
+  ],
+  "2026-12-14": [
+   {
+    "tool": "claude",
+    "model": "claude-opus-5-5",
+    "tokens": 13780961,
+    "cost_usd": 16.6962138
+   },
+   {
+    "tool": "claude",
+    "model": "claude-sonnet-5-5",
+    "tokens": 52382273,
+    "cost_usd": 14.3796838
    }
   ]
  }
