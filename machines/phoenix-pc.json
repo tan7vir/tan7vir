@@ -1278,8 +1278,8 @@
    {
     "tool": "claude",
     "model": "claude-sonnet-5-5",
-    "tokens": 678517,
-    "cost_usd": 0.5619314
+    "tokens": 975090,
+    "cost_usd": 0.8863904
    }
   ]
  }
