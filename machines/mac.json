@@ -2382,20 +2382,70 @@
    {
     "tool": "claude",
     "model": "claude-haiku-5-5",
-    "tokens": 27023050,
-    "cost_usd": 0.62156882
+    "tokens": 30868432,
+    "cost_usd": 0.77198634
    },
    {
     "tool": "claude",
     "model": "claude-opus-5-5",
-    "tokens": 337547684,
-    "cost_usd": 191.4893826
+    "tokens": 691291642,
+    "cost_usd": 370.3204982
    },
    {
     "tool": "claude",
     "model": "claude-sonnet-5-5",
-    "tokens": 398741305,
-    "cost_usd": 103.1047603
+    "tokens": 858055054,
+    "cost_usd": 223.6870255
+   },
+   {
+    "tool": "claude",
+    "model": "grok-4.6-build",
+    "tokens": 28162,
+    "cost_usd": 0.0
+   },
+   {
+    "tool": "claude",
+    "model": "grok-4.7-build",
+    "tokens": 32807878,
+    "cost_usd": 0.0
+   },
+   {
+    "tool": "codex",
+    "model": "gpt-6-luna",
+    "tokens": 37126035,
+    "cost_usd": 0.50651066
+   }
+  ],
+  "2026-12-22": [
+   {
+    "tool": "claude",
+    "model": "claude-haiku-5-5",
+    "tokens": 13883348,
+    "cost_usd": 0.54798438
+   },
+   {
+    "tool": "claude",
+    "model": "claude-opus-5-5",
+    "tokens": 224882678,
+    "cost_usd": 147.2989636
+   },
+   {
+    "tool": "claude",
+    "model": "claude-opus-5-6",
+    "tokens": 135800253,
+    "cost_usd": 89.7629114
+   },
+   {
+    "tool": "claude",
+    "model": "claude-sonnet-5-5",
+    "tokens": 490820923,
+    "cost_usd": 125.3070639
+   },
+   {
+    "tool": "claude",
+    "model": "claude-sonnet-5-6",
+    "tokens": 39343856,
+    "cost_usd": 14.9669452
    }
   ]
  }
