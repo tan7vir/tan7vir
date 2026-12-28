@@ -1,6 +1,6 @@
 # Profile repository
 
-The GitHub profile repository. `README.md` is the public profile page. `hero/` draws the banner and the stack picture, `usage/` draws the AI usage cards, and `.github/workflows/profile.yml` redraws them each day and on a push.
+The GitHub profile repository. `README.md` is the public profile page. `hero/` draws the banner and the stack picture, and `usage/` draws the AI usage cards. `.github/workflows/profile.yml` redraws the banner and the cards each day and on a push to any branch except `usage-data`; it draws the cards and publishes only on `main`. It does not redraw the stack picture: run `node hero/stack.mjs` and commit the two SVG files.
 
 This repository is public. Put nothing private in any file of it.
 
